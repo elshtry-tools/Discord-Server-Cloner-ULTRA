@@ -22,6 +22,7 @@ import type {
 import { t } from "../utils/i18n";
 import { ProgressBar, type SessionLogger } from "../utils/logger";
 import { executeWithRetry, RateLimitMonitor, sleep } from "./rateLimit";
+import { isFatalAuthError, toFatalAuthError } from "../utils/discordClient";
 
 const MAX_BITRATE_BY_TIER: Record<string, number> = {
   NONE: 96000,
@@ -105,6 +106,18 @@ function resolvePermissionOverwrites(
   return overwrites;
 }
 
+
+function rethrowIfFatalAuth(err: any, logger: SessionLogger, context: string, bar?: ProgressBar): void {
+  if (isFatalAuthError(err)) {
+    if (bar) {
+      process.stdout.write("\n");
+    }
+    const fatal = toFatalAuthError(err);
+    logger.write("FATAL", `Aborted during ${context}: ${fatal.message}`);
+    throw fatal;
+  }
+}
+
 async function runGuardedWrite<T>(
   phase: string,
   itemLabel: string,
@@ -174,13 +187,14 @@ export async function clearGuild(
   for (const channel of channels) {
     if (clearAborted) break;
     try {
-      const g = await runGuardedWrite("clear", channel.name, () => channel.delete(), options, stats, logger, monitor);
+      const g = await runGuardedWrite<unknown>("clear", channel.name, () => channel.delete(), options, stats, logger, monitor);
       if (g.skippedPhase) { clearAborted = true; break; }
       logger.write("OK", `Deleted channel: ${channel.name}`);
       await sleep(delayMs);
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed to delete channel ${channel.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `clear channel ${channel.name}`, bar);
     }
     bar.tick(channel.name);
   }
@@ -195,6 +209,7 @@ export async function clearGuild(
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed to delete role ${role.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `clear role ${role.name}`, bar);
     }
     bar.tick(role.name);
   }
@@ -209,22 +224,22 @@ export async function clearGuild(
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed to delete emoji ${emoji.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `clear emoji ${emoji.name}`, bar);
     }
     bar.tick(emoji.name ?? "emoji");
   }
 
   for (const sticker of stickers) {
+    if (clearAborted) break;
     try {
-      await executeWithRetry(() => sticker.delete(), {
-        retries: 2,
-        label: `delete sticker ${sticker.name}`,
-        debug,
-      });
+      const g = await runGuardedWrite("clear", sticker.name, () => sticker.delete(), options, stats, logger, monitor);
+      if (g.skippedPhase) { clearAborted = true; break; }
       logger.write("OK", `Deleted sticker: ${sticker.name}`);
       await sleep(delayMs);
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed to delete sticker ${sticker.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `clear sticker ${sticker.name}`, bar);
     }
     bar.tick(sticker.name);
   }
@@ -326,6 +341,7 @@ export async function loadConfig(
       await sleep(options.delayMs ?? 350);
     } catch (err: any) {
       logger.write("WARN", `Config skipped (${op.label}): ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `config ${op.label}`);
     }
   }
 }
@@ -404,6 +420,7 @@ export async function loadRoles(
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed role ${roleData.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `role ${roleData.name}`, bar);
     }
     bar.tick(roleData.name);
   }
@@ -622,6 +639,7 @@ export async function loadChannels(
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed channel ${channelData.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `channel ${channelData.name}`, bar);
     }
     bar.tick(channelData.name);
   }
@@ -683,6 +701,7 @@ export async function loadChannels(
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed category ${categoryData.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `category ${categoryData.name}`, bar);
     }
     bar.tick(categoryData.name);
 
@@ -694,6 +713,7 @@ export async function loadChannels(
       } catch (err: any) {
         stats.errors++;
         logger.write("ERROR", `Failed child channel ${childData.name}: ${err?.message ?? err}`);
+        rethrowIfFatalAuth(err, logger, `child channel ${childData.name}`, bar);
       }
       bar.tick(childData.name);
     }
@@ -721,6 +741,7 @@ export async function loadAFK(
     }
   } catch (err: any) {
     logger.write("WARN", `AFK restore failed: ${err?.message ?? err}`);
+    rethrowIfFatalAuth(err, logger, "AFK restore");
   }
 }
 
@@ -741,6 +762,7 @@ export async function loadSystemChannel(
     }
   } catch (err: any) {
     logger.write("WARN", `System channel restore failed: ${err?.message ?? err}`);
+    rethrowIfFatalAuth(err, logger, "System channel restore");
   }
 }
 
@@ -761,6 +783,7 @@ export async function loadEmbedChannel(
     }
   } catch (err: any) {
     logger.write("WARN", `Widget restore failed: ${err?.message ?? err}`);
+    rethrowIfFatalAuth(err, logger, "Widget restore");
   }
 }
 
@@ -848,6 +871,7 @@ export async function loadEmojis(
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed emoji ${emoji.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `emoji ${emoji.name}`, bar);
     }
     bar.tick(emoji.name);
   }
@@ -942,6 +966,7 @@ export async function loadStickers(
     } catch (err: any) {
       stats.errors++;
       logger.write("ERROR", `Failed sticker ${sticker.name}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `sticker ${sticker.name}`, bar);
     }
     bar.tick(sticker.name);
   }
@@ -978,6 +1003,7 @@ export async function loadBans(
     } catch (err: any) {
       stats.errors++;
       logger.write("WARN", `Failed ban ${ban.id}: ${err?.message ?? err}`);
+      rethrowIfFatalAuth(err, logger, `ban ${ban.id}`);
     }
   }
 }

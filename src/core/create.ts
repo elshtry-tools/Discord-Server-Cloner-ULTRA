@@ -142,7 +142,7 @@ export async function getStickers(guild: Guild, options: CreateOptions): Promise
       const sData: StickerData = {
         name: sticker.name,
         description: sticker.description ?? null,
-        tags: sticker.tags || "sticker",
+        tags: Array.isArray(sticker.tags) ? (sticker.tags[0] || "sticker") : (sticker.tags || "sticker"),
         url: sticker.url,
       };
       if (options.saveImages === "base64") {
@@ -315,7 +315,7 @@ export async function getChannels(guild: Guild, options: CreateOptions): Promise
   const categories = allChannels
     .filter((ch): ch is CategoryChannel => ch.type === "GUILD_CATEGORY")
     .filter((ch) => !(skipHidden && isHiddenChannelName(ch.name)))
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0));
 
   for (const category of categories) {
     const categoryData: CategoryData = {
@@ -328,13 +328,13 @@ export async function getChannels(guild: Guild, options: CreateOptions): Promise
     // Safely collect child channels by parentId (works across all discord.js-selfbot-v13 versions)
     const children = allChannels
       .filter(
-        (ch): ch is Exclude<GuildChannel, ThreadChannel> =>
+        (ch: any) =>
           !ignoredTypes.has(ch.type) &&
           "parentId" in ch &&
           ch.parentId === category.id &&
           !(skipHidden && isHiddenChannelName(ch.name))
       )
-      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0));
 
     for (const child of children) {
       if (isTextLikeChannel(child.type)) {
@@ -348,12 +348,12 @@ export async function getChannels(guild: Guild, options: CreateOptions): Promise
 
   const others = allChannels
     .filter(
-      (ch): ch is Exclude<GuildChannel, ThreadChannel> =>
+      (ch: any) =>
         !ignoredTypes.has(ch.type) &&
         (!("parentId" in ch) || !ch.parentId) &&
         !(skipHidden && isHiddenChannelName(ch.name))
     )
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0));
 
   for (const channel of others) {
     if (isTextLikeChannel(channel.type)) {

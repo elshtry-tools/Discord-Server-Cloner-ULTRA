@@ -6,7 +6,7 @@
     "invalidToken": "[ERROR] Invalid token provided.",
     "loginError": "[ERROR] Failed to login: ",
     "loggedInAs": "Logged in as: ",
-    "menuTitle": "MAIN MENU — ULTRA v5.3",
+    "menuTitle": "MAIN MENU — ULTRA v5.4",
     "menuText": "[1] Clone a server into an existing server (Full or Smart Sync)\n[2] Clone a server into a newly created server\n[3] Clone into a new server & generate a Discord Template\n[4] Backup a server to a local JSON file only\n[5] Backup Manager (Inspect / Restore / Delete JSON backups)\n[6] Dry-Run / Preview a server's full structure tree\n[7] Account information\n[8] Server information (Picker or ID)\n[9] Settings & Speed Presets (Saved to config.json)\n[R] Smart Resume (Finish paused / rate-limited session with Smart Sync)\n[W] Clean / Wipe a server (Full wipe OR delete ___hidden___ only)\n[A] Switch / Manage Accounts (Save, Switch or Delete tokens)\n[L] Switch language (English / العربية)\n[0] Exit",
     "optionPrompt": "\nSelect an option » ",
     "invalidOption": "[WARN] Invalid option. Please try again.",
@@ -153,7 +153,14 @@
     "accDeletedOk": "[OK] Saved account deleted.",
     "accAlreadyActive": "[INFO] That account is already active!",
     "accSwitchingTo": "» Switching account to: ",
-    "resumeWrongAccount": "NOTICE: This paused session belongs to another account (@%USER%). Press [A] to switch back to it before resuming."
+    "resumeWrongAccount": "NOTICE: This paused session belongs to another account (@%USER%). Press [A] to switch back to it before resuming.",
+    "authFatalTitle": "DISCORD REST AUTHENTICATION FAILED (ABORTED)",
+    "authFatal401Body": "Discord rejected REST API requests with 401: Unauthorized.\nEven if Gateway login succeeded, your token is expired, revoked, or flagged by Discord.\n\nHow to fix:\n  1. Open Discord in your browser and verify your account is NOT locked or asking for phone/email verification.\n  2. Extract a FRESH token from Discord Web.\n  3. Press [A] in the Main Menu (or restart) to replace the saved token in accounts.json.",
+    "authFatal40002Body": "Discord blocked this action (Code 40002: Account Verification Required).\nOpen Discord in your browser and complete phone/email verification on this account, then try again.",
+    "authStartupFailed": "[ERROR] Gateway connected, but Discord REST API rejected this token (401: Unauthorized).",
+    "authStartupHint": "Open Discord in your browser, make sure the account is not locked/verified-gated, and enter a fresh token.",
+    "nodeVersionWarn": "[WARN] Node.js v20.18+ is recommended for discord.js-selfbot-v13 & undici. Current version: ",
+    "restVerifiedOk": "REST API Verified"
   },
   "ar": {
     "connecting": "جاري الاتصال بديسكورد",
@@ -162,7 +169,7 @@
     "invalidToken": "[خطأ] التوكن غير صالح.",
     "loginError": "[خطأ] فشل تسجيل الدخول: ",
     "loggedInAs": "تم تسجيل الدخول بحساب: ",
-    "menuTitle": "القائمة الرئيسية — ULTRA v5.3",
+    "menuTitle": "القائمة الرئيسية — ULTRA v5.4",
     "menuText": "[1] نسخ سيرفر إلى سيرفر موجود (نسخ كامل أو مزامنة ذكية Smart Sync)\n[2] نسخ سيرفر إلى سيرفر جديد ينشئه البرنامج تلقائياً\n[3] نسخ إلى سيرفر جديد + إنشاء رابط قالب (Template)\n[4] أخذ نسخة احتياطية JSON فقط من سيرفر\n[5] مدير النسخ الاحتياطية (فحص / استعادة / حذف ملفات JSON)\n[6] معاينة هيكل سيرفر بالكامل بدون تعديل (Dry-Run)\n[7] عرض معلومات الحساب\n[8] عرض معلومات أي سيرفر (من القائمة أو بالـ ID)\n[9] الإعدادات وأوضاع السرعة (تُحفظ تلقائياً في config.json)\n[R] الاستئناف الذكي (إكمال جلسة متوقفة بوضع Smart Sync بدون مسح)\n[W] تنظيف / مسح سيرفر (مسح شامل أو حذف قنوات ___hidden___ فقط)\n[A] تبديل وإدارة الحسابات (حفظ / تبديل فوري / حذف توكن)\n[L] تغيير اللغة (English / العربية)\n[0] خروج",
     "optionPrompt": "\nاختر رقم العملية » ",
     "invalidOption": "[تنبيه] اختيار غير صحيح، حاول مرة أخرى.",
@@ -309,6 +316,13 @@
     "accDeletedOk": "[تم] تم حذف الحساب المحفوظ.",
     "accAlreadyActive": "[معلومة] هذا الحساب نشط بالفعل!",
     "accSwitchingTo": "» جاري التبديل إلى الحساب: ",
-    "resumeWrongAccount": "تنبيه: هذه الجلسة المتوقفة تخص حساباً آخر (@%USER%). اضغط [A] للتبديل إليه أولاً قبل الاستئناف."
+    "resumeWrongAccount": "تنبيه: هذه الجلسة المتوقفة تخص حساباً آخر (@%USER%). اضغط [A] للتبديل إليه أولاً قبل الاستئناف.",
+    "authFatalTitle": "فشل توثيق Discord REST API (تم الإيقاف الفوري)",
+    "authFatal401Body": "ديسكورد رفض طلبات التعديل بخطأ 401: Unauthorized.\nحتى لو تسجيل الدخول نجح، التوكن منتهي أو اتلغى أو ديسكورد عمل Flag للجلسة.\n\nالحل:\n  1. افتح ديسكورد من المتصفح واتأكد إن الحساب مش مقفول ومش طالب تأكيد هاتف أو إيميل.\n  2. استخرج توكن جديد (Fresh Token) من متصفح ديسكورد.\n  3. اضغط [A] من القائمة الرئيسية لتحديث التوكن المحفوظ في accounts.json.",
+    "authFatal40002Body": "ديسكورد أوقف العملية (كود 40002: الحساب يحتاج تأكيد).\nافتح ديسكورد من المتصفح وأكمل تأكيد الهاتف أو الإيميل للحساب ثم أعد المحاولة.",
+    "authStartupFailed": "[خطأ] تم الاتصال بالـ Gateway لكن Discord REST API رفض التوكن (401: Unauthorized).",
+    "authStartupHint": "افتح ديسكورد من المتصفح واتأكد إن الحساب شغال ومش مقفول، ثم أدخل توكن جديد.",
+    "nodeVersionWarn": "[تنبيه] يُنصح باستخدام Node.js v20.18 أو أحدث. الإصدار الحالي: ",
+    "restVerifiedOk": "تم التحقق من REST API"
   }
 }

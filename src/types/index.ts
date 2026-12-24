@@ -208,6 +208,7 @@ export interface ClonerRuntimeConfig {
   saveImagesBase64: boolean;
   doNotBackup: string[];
   ignoreTickets: boolean;
+  ignoreHiddenChannels: boolean;
   speedPreset: SpeedPreset;
   delayMs: number;
   clearGuildBeforeRestore: boolean;

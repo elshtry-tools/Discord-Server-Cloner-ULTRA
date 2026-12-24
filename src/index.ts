@@ -13,6 +13,7 @@ import {
   saveOrUpdateAccount,
 } from "./utils/accounts";
 import { setLang, t } from "./utils/i18n";
+import { buildModernClientOptions, FatalAuthError, verifyRestAuth } from "./utils/discordClient";
 
 dotenv.config();
 
@@ -55,22 +56,42 @@ export async function createAndLoginClient(token: string): Promise<Client> {
     activeClient = null;
   }
 
-  const client = new Discord.Client({
-    partials: [],
-  });
+  const clientOptions = await buildModernClientOptions();
+  const client = new Discord.Client(clientOptions);
 
   const spinner = startSpinner();
 
   return new Promise<Client>((resolve, reject) => {
-    client.once("ready", () => {
+    client.once("ready", async () => {
       clearInterval(spinner);
       process.stdout.write("\r\x1b[2K");
-      activeClient = client;
 
       const locale = String(client.settings?.locale ?? "").toLowerCase();
       if (locale.startsWith("ar")) {
         setLang("ar");
       }
+
+      // Immediately verify REST API auth (GET /users/@me) so a dead/revoked token
+      // never enters the main menu even if WebSocket READY succeeded.
+      const restCheck = await verifyRestAuth(client);
+      if (!restCheck.ok && (restCheck.kind === "AUTH_401" || restCheck.kind === "ACCOUNT_VERIFICATION_403")) {
+        try {
+          client.destroy();
+        } catch {
+          // Ignore cleanup errors
+        }
+        reject(
+          new FatalAuthError(
+            restCheck.kind,
+            restCheck.message ?? "401: Unauthorized",
+            restCheck.httpStatus,
+            restCheck.apiCode
+          )
+        );
+        return;
+      }
+
+      activeClient = client;
 
       if (client.user) {
         if (isAccountSaved(client.user.id)) {
@@ -144,7 +165,15 @@ async function promptForStartupToken(): Promise<{ token: string; isNew: boolean 
   return { token, isNew: true };
 }
 
+function checkNodeVersion(): void {
+  const [major, minor] = process.versions.node.split(".").map((n) => Number.parseInt(n, 10));
+  if (major < 20 || (major === 20 && minor < 18)) {
+    console.warn(chalk.yellow(`${t("nodeVersionWarn")}v${process.versions.node}`));
+  }
+}
+
 async function main(): Promise<void> {
+  checkNodeVersion();
   while (true) {
     const { token, isNew } = await promptForStartupToken();
     try {
@@ -208,7 +237,24 @@ async function main(): Promise<void> {
       }
     } catch (error: any) {
       console.clear();
-      if (error?.message === "An invalid token was provided.") {
+      if (error instanceof FatalAuthError) {
+        const body =
+          error.kind === "ACCOUNT_VERIFICATION_403"
+            ? t("authFatal40002Body")
+            : t("authFatal401Body");
+        console.log(
+          boxen(`${chalk.red.bold(t("authStartupFailed"))}
+
+${chalk.white(body)}`, {
+            title: t("authFatalTitle"),
+            titleAlignment: "center",
+            padding: 1,
+            margin: { top: 1, bottom: 1, left: 2, right: 2 },
+            borderStyle: "round",
+            borderColor: "red",
+          })
+        );
+      } else if (error?.message === "An invalid token was provided.") {
         console.error(gradient(["#ff416c", "#ff4b2b"])(t("invalidToken")));
       } else {
         console.error(

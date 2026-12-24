@@ -17,6 +17,7 @@ import {
   saveConfig,
 } from "../utils/config";
 import { t, toggleLang } from "../utils/i18n";
+import { FatalAuthError } from "../utils/discordClient";
 
 function ask(rl: readline.Interface, prompt: string): Promise<string> {
   return new Promise((resolve) => {
@@ -52,7 +53,7 @@ export function printBanner(client?: Client): void {
   \\___ \\|  __| |  _  / \\ \\/ / |  __| |  _  /  | |    | |   | |  | | . \` |  __| |  _  / 
   ____) | |____| | \\ \\  \\  /  | |____| | \\ \\  | |____| |___| |__| | |\\  | |____| | \\ \\ 
  |_____/|______|_|  \\_\\  \\/   |______|_|  \\_\\  \\_____|______\\____/|_| \\_|______|_|  \\_\\
-                              ★  ULTRA EDITION  v5.3  ★
+                              ★  ULTRA EDITION  v5.4  ★
 `)
   );
   if (client?.user) {
@@ -288,6 +289,25 @@ function handlePostRestoreCheckpoint(
   }
 }
 
+function printFatalAuthBox(err: FatalAuthError): void {
+  const body =
+    err.kind === "ACCOUNT_VERIFICATION_403"
+      ? t("authFatal40002Body")
+      : t("authFatal401Body");
+  console.log(
+    boxen(`${chalk.red.bold(err.message)}
+
+${chalk.white(body)}`, {
+      title: t("authFatalTitle"),
+      titleAlignment: "center",
+      padding: 1,
+      margin: { top: 1, bottom: 1, left: 2, right: 2 },
+      borderStyle: "round",
+      borderColor: "red",
+    })
+  );
+}
+
 function printStats(stats: RestoreStats): void {
   console.log("\n" + gradient(["#00f5d4", "#00bbf9"])(t("cloneCompleted")));
   console.log(chalk.white(`${t("statDuration")}${chalk.cyan(formatDuration(stats.durationSeconds))}`));
@@ -453,7 +473,11 @@ async function handleCloneFlow(
       }
     }
   } catch (err: any) {
-    console.error(chalk.red(`\n${t("unexpectedError")}${err?.message ?? err}`));
+    if (err instanceof FatalAuthError) {
+      printFatalAuthBox(err);
+    } else {
+      console.error(chalk.red(`\n${t("unexpectedError")}${err?.message ?? err}`));
+    }
   }
 
   await ask(rl, gradient(["#00bbf9", "#9b5de5"])(t("awaitEnter")));
@@ -581,19 +605,27 @@ async function handleBackupManager(client: Client, rl: readline.Interface): Prom
       }
 
       console.log(gradient(["#00f5d4", "#00bbf9"])(`\n${t("startingRestore")}\n`));
-      const stats = await backup.load(data, targetGuild, {
-        clearGuildBeforeRestore: modeChoice === "1" ? runtimeConfig.clearGuildBeforeRestore : true,
-        skipExisting: runtimeConfig.skipExisting,
-        maxMessagesPerChannel: runtimeConfig.maxMessagesPerChannel,
-        delayMs: runtimeConfig.delayMs,
-        ignoreTickets: runtimeConfig.ignoreTickets,
-        ignoreHiddenChannels: runtimeConfig.ignoreHiddenChannels,
-        debug: runtimeConfig.debug,
-        doNotRestore: runtimeConfig.doNotBackup,
-        onRateLimit: createRateLimitHandler(rl),
-      });
-      printStats(stats);
-      handlePostRestoreCheckpoint(data, targetGuild, stats);
+      try {
+        const stats = await backup.load(data, targetGuild, {
+          clearGuildBeforeRestore: modeChoice === "1" ? runtimeConfig.clearGuildBeforeRestore : true,
+          skipExisting: runtimeConfig.skipExisting,
+          maxMessagesPerChannel: runtimeConfig.maxMessagesPerChannel,
+          delayMs: runtimeConfig.delayMs,
+          ignoreTickets: runtimeConfig.ignoreTickets,
+          ignoreHiddenChannels: runtimeConfig.ignoreHiddenChannels,
+          debug: runtimeConfig.debug,
+          doNotRestore: runtimeConfig.doNotBackup,
+          onRateLimit: createRateLimitHandler(rl),
+        });
+        printStats(stats);
+        handlePostRestoreCheckpoint(data, targetGuild, stats);
+      } catch (err: any) {
+        if (err instanceof FatalAuthError) {
+          printFatalAuthBox(err);
+        } else {
+          console.error(chalk.red(`\n${t("unexpectedError")}${err?.message ?? err}`));
+        }
+      }
       await ask(rl, gradient(["#00bbf9", "#9b5de5"])(t("awaitEnter")));
     }
   }
@@ -684,9 +716,9 @@ async function handleAccountInfo(client: Client, rl: readline.Interface): Promis
     `${chalk.cyan(t("accId"))}${u.id}`,
     `${chalk.cyan(t("accCreated"))}${u.createdAt.toLocaleString()}`,
     `${chalk.cyan(t("accGuilds"))}${client.guilds.cache.size}`,
-    `${chalk.cyan(t("accNitro"))}${u.nitroType ?? "NONE"}`,
-    `${chalk.cyan(t("accEmail"))}${maskSensitive(u.emailAddress)}`,
-    `${chalk.cyan(t("accPhone"))}${maskSensitive(u.phoneNumber)}`,
+    `${chalk.cyan(t("accNitro"))}${(u as any).nitroType ?? "NONE"}`,
+    `${chalk.cyan(t("accEmail"))}${maskSensitive((u as any).emailAddress)}`,
+    `${chalk.cyan(t("accPhone"))}${maskSensitive((u as any).phoneNumber)}`,
     `${chalk.cyan(t("accLocale"))}${client.settings?.locale ?? "Unknown"}`,
     `${chalk.cyan(t("accAvatar"))}${u.avatarURL({ format: "png", dynamic: true, size: 1024 }) ?? t("none")}`,
   ].join("\n");
@@ -806,7 +838,7 @@ async function handleWipeServer(client: Client, rl: readline.Interface): Promise
     let errors = 0;
     for (const ch of hiddenItems) {
       try {
-        await executeWithRetry(() => ch.delete(), {
+        await executeWithRetry<unknown>(() => ch.delete(), {
           retries: 2,
           label: `delete ${ch.name}`,
           debug: runtimeConfig.debug,
@@ -857,6 +889,7 @@ async function handleWipeServer(client: Client, rl: readline.Interface): Promise
 
   console.log("");
   const wipeMonitor = new RateLimitMonitor(client);
+  let wipeAbortedByAuth = false;
   try {
     await clearGuild(
       targetGuild,
@@ -869,8 +902,19 @@ async function handleWipeServer(client: Client, rl: readline.Interface): Promise
       logger,
       wipeMonitor
     );
+  } catch (err: any) {
+    if (err instanceof FatalAuthError) {
+      wipeAbortedByAuth = true;
+      printFatalAuthBox(err);
+    } else {
+      console.error(chalk.red(`\n${t("unexpectedError")}${err?.message ?? err}`));
+    }
   } finally {
     wipeMonitor.dispose();
+  }
+  if (wipeAbortedByAuth) {
+    await ask(rl, gradient(["#00bbf9", "#9b5de5"])(t("awaitEnter")));
+    return;
   }
 
   console.log("\n" + gradient(["#00f5d4", "#00bbf9"])(t("wipeDone")));
@@ -939,22 +983,30 @@ async function handleSmartResume(client: Client, rl: readline.Interface): Promis
   }
 
   console.log(gradient(["#00f5d4", "#00bbf9"])(`\n${t("startingRestore")}\n`));
-  const stats = await backup.load(data, targetGuild, {
-    clearGuildBeforeRestore: false,
-    skipExisting: true,
-    onlyPhases: cp.pendingPhases,
-    delayMs: runtimeConfig.delayMs,
-    ignoreTickets: runtimeConfig.ignoreTickets,
-    ignoreHiddenChannels: runtimeConfig.ignoreHiddenChannels,
-    debug: runtimeConfig.debug,
-    onRateLimit: createRateLimitHandler(rl),
-  });
+  try {
+    const stats = await backup.load(data, targetGuild, {
+      clearGuildBeforeRestore: false,
+      skipExisting: true,
+      onlyPhases: cp.pendingPhases,
+      delayMs: runtimeConfig.delayMs,
+      ignoreTickets: runtimeConfig.ignoreTickets,
+      ignoreHiddenChannels: runtimeConfig.ignoreHiddenChannels,
+      debug: runtimeConfig.debug,
+      onRateLimit: createRateLimitHandler(rl),
+    });
 
-  printStats(stats);
-  if (stats.rateLimitedPhases && stats.rateLimitedPhases.length > 0) {
-    handlePostRestoreCheckpoint(data, targetGuild, stats);
-  } else {
-    clearCheckpoint();
+    printStats(stats);
+    if (stats.rateLimitedPhases && stats.rateLimitedPhases.length > 0) {
+      handlePostRestoreCheckpoint(data, targetGuild, stats);
+    } else {
+      clearCheckpoint();
+    }
+  } catch (err: any) {
+    if (err instanceof FatalAuthError) {
+      printFatalAuthBox(err);
+    } else {
+      console.error(chalk.red(`\n${t("unexpectedError")}${err?.message ?? err}`));
+    }
   }
 
   await ask(rl, gradient(["#00bbf9", "#9b5de5"])(t("awaitEnter")));

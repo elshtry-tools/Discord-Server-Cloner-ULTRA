@@ -1,4 +1,5 @@
 import type { Client } from "discord.js-selfbot-v13";
+import { isFatalAuthError, toFatalAuthError } from "../utils/discordClient";
 
 export function sleep(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -127,11 +128,18 @@ export class RateLimitMonitor {
       }, stallThresholdMs);
     });
 
-    const wrappedOp = opPromise.then((value) => {
-      settled = true;
-      if (timer) clearTimeout(timer);
-      return { status: "ok" as const, value };
-    });
+    const wrappedOp = opPromise.then(
+      (value) => {
+        settled = true;
+        if (timer) clearTimeout(timer);
+        return { status: "ok" as const, value };
+      },
+      (err) => {
+        settled = true;
+        if (timer) clearTimeout(timer);
+        throw err;
+      }
+    );
 
     return Promise.race([wrappedOp, guardPromise]);
   }
@@ -150,8 +158,21 @@ export async function executeWithRetry<T>(
     } catch (error: any) {
       lastError = error;
 
-      const code = error?.code ?? error?.httpStatus;
-      if (code === 50013 || code === 50001 || code === 10004 || code === 403 || code === 404) {
+      // Immediately abort on fatal auth / account verification errors (never retry 401 or 40002)
+      if (isFatalAuthError(error)) {
+        throw toFatalAuthError(error);
+      }
+
+      const apiCode = Number(error?.code ?? -1);
+      const httpStatus = Number(error?.httpStatus ?? error?.status ?? 0);
+      if (
+        apiCode === 50013 ||
+        apiCode === 50001 ||
+        apiCode === 10004 ||
+        httpStatus === 401 ||
+        httpStatus === 403 ||
+        httpStatus === 404
+      ) {
         throw error;
       }
 

@@ -14,6 +14,7 @@ import type {
 import { t } from "../utils/i18n";
 import { SessionLogger } from "../utils/logger";
 import { RateLimitMonitor } from "./rateLimit";
+import { FatalAuthError, verifyRestAuth } from "../utils/discordClient";
 import * as createMaster from "./create";
 import * as loadMaster from "./load";
 
@@ -99,7 +100,7 @@ export async function createBackup(
   const backupId = options.backupID || SnowflakeUtil.generate(Date.now());
 
   const backupData: BackupData = {
-    version: "5.3.0",
+    version: "5.4.0",
     name: guild.name,
     verificationLevel: guild.verificationLevel,
     explicitContentFilter: guild.explicitContentFilter,
@@ -218,6 +219,19 @@ export async function loadBackup(
     !skipSet.has(phase) && (!onlySet || onlySet.has(phase));
 
   try {
+    // 0. Pre-flight live REST auth verification BEFORE modifying or wiping anything
+    const restCheck = await verifyRestAuth(guild.client, guild);
+    if (!restCheck.ok && (restCheck.kind === "AUTH_401" || restCheck.kind === "ACCOUNT_VERIFICATION_403")) {
+      const fatal = new FatalAuthError(
+        restCheck.kind,
+        restCheck.message ?? "401: Unauthorized",
+        restCheck.httpStatus,
+        restCheck.apiCode
+      );
+      logger.write("FATAL", `Pre-flight REST auth failed: ${fatal.message}`);
+      throw fatal;
+    }
+
     // 1. Optional clear
     if (options.clearGuildBeforeRestore !== false && !onlySet) {
       await loadMaster.clearGuild(guild, options, stats, logger, monitor);

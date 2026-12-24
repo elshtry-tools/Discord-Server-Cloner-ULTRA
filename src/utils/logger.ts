@@ -17,7 +17,7 @@ export class SessionLogger {
     this.write("INFO", `Session started at ${new Date().toLocaleString()}`);
   }
 
-  public write(level: "INFO" | "OK" | "SKIP" | "WARN" | "ERROR", message: string): void {
+  public write(level: "INFO" | "OK" | "SKIP" | "WARN" | "ERROR" | "FATAL", message: string): void {
     const line = `[${new Date().toISOString()}] [${level}] ${message}\n`;
     try {
       appendFileSync(this.filePath, line, "utf-8");
