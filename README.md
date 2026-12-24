@@ -1,4 +1,4 @@
-# Discord Server Cloner ULTRA v5.4
+# Discord Server Cloner ULTRA v5.4.1
 
 > **Educational & Research Purpose Only:** This repository is an open-source TypeScript project created strictly for **educational, archival, and technical research purposes** (demonstrating Discord guild structures, permission mapping, rate-limit handling, and CLI architecture). It is **not affiliated with, endorsed by, or connected to Discord Inc.**
 >
@@ -8,7 +8,7 @@ A fast, clean, and rate-limit-protected Discord Server Backup, Smart Sync, Multi
 
 ## Key Features
 
-* **Live Discord Fingerprint Sync & Pre-Flight REST Auth Shield (New in v5.4)** — Dynamically syncs Discord's live web `client_build_number` at startup, verifies real REST API authentication (`GET /users/@me`) before touching any server, and instantly aborts on `401: Unauthorized` or `40002` account verification errors instead of firing hundreds of failing requests.
+* **Live Discord Fingerprint Sync & Pre-Flight REST Auth Shield (New in v5.4.1)** — Dynamically syncs Discord's live web `client_build_number` at startup, verifies real REST API authentication (`GET /users/@me`) before touching any server, and instantly aborts on `401: Unauthorized` or `40002` account verification errors instead of firing hundreds of failing requests.
 
 * **Multi-Account Switcher (`[A]`)** — Store local tokens in `accounts.json` (git-ignored), sign in with one keypress on startup, and switch accounts live without restarting.
 

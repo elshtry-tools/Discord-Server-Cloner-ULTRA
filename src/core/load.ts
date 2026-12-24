@@ -22,7 +22,7 @@ import type {
 import { t } from "../utils/i18n";
 import { ProgressBar, type SessionLogger } from "../utils/logger";
 import { executeWithRetry, RateLimitMonitor, sleep } from "./rateLimit";
-import { isFatalAuthError, toFatalAuthError } from "../utils/discordClient";
+import { isFatalAuthError, toFatalAuthError, uploadGuildSticker } from "../utils/discordClient";
 
 const MAX_BITRATE_BY_TIER: Record<string, number> = {
   NONE: 96000,
@@ -885,7 +885,7 @@ export async function loadStickers(
   options: LoadOptions,
   stats: RestoreStats,
   logger: SessionLogger,
-  monitor?: RateLimitMonitor
+  _monitor?: RateLimitMonitor
 ): Promise<void> {
   const stickers = backupData.stickers ?? [];
   if (stickers.length === 0) return;
@@ -915,48 +915,74 @@ export async function loadStickers(
     }
 
     try {
-      const fileSource = sticker.base64
-        ? Buffer.from(sticker.base64, "base64")
-        : sticker.url;
-
-      const createStickerOp = () =>
-        guild.stickers.create(
-          fileSource,
-          sticker.name,
-          sticker.tags || "sticker",
-          { description: sticker.description ?? undefined }
-        );
-
-      const result = monitor
-        ? await monitor.runWithGuard(createStickerOp, 12000)
-        : {
-            status: "ok" as const,
-            value: await executeWithRetry(createStickerOp, {
-              retries: 2,
-              label: `create sticker ${sticker.name}`,
-              debug,
-            }),
-          };
-
-      if (result.status === "rate_limited") {
-        process.stdout.write("\n");
-        logger.write("WARN", `Discord Sticker Rate-Limit hit (~${Math.ceil(result.timeoutMs / 1000)}s) on ${sticker.name}`);
-        const decision = options.onRateLimit
-          ? await options.onRateLimit({
-              phase: "stickers",
-              timeoutMs: result.timeoutMs,
-              path: result.path,
-              global: result.global,
-            })
-          : "skip";
-
-        if (decision === "skip") {
-          stats.rateLimitedPhases = Array.from(new Set([...(stats.rateLimitedPhases ?? []), "stickers"]));
-          stats.rateLimitUntil = Math.max(stats.rateLimitUntil ?? 0, Date.now() + result.timeoutMs);
-          break;
-        } else {
-          await result.pendingPromise;
+      let uploadResult = await executeWithRetry(
+        () => uploadGuildSticker(guild, sticker),
+        {
+          retries: 2,
+          label: `create sticker ${sticker.name}`,
+          debug,
         }
+      );
+
+      if (uploadResult.status === "rate_limited") {
+        if (uploadResult.timeoutMs <= 12000) {
+          await sleep(uploadResult.timeoutMs + 250);
+          uploadResult = await uploadGuildSticker(guild, sticker);
+        } else {
+          process.stdout.write("\n");
+          logger.write(
+            "WARN",
+            `Discord Sticker Rate-Limit hit (~${Math.ceil(uploadResult.timeoutMs / 1000)}s) on ${sticker.name}`
+          );
+          const decision = options.onRateLimit
+            ? await options.onRateLimit({
+                phase: "stickers",
+                timeoutMs: uploadResult.timeoutMs,
+                path: uploadResult.path,
+                global: uploadResult.global,
+              })
+            : "skip";
+
+          if (decision === "skip") {
+            stats.rateLimitedPhases = Array.from(
+              new Set([...(stats.rateLimitedPhases ?? []), "stickers"])
+            );
+            stats.rateLimitUntil = Math.max(
+              stats.rateLimitUntil ?? 0,
+              Date.now() + uploadResult.timeoutMs
+            );
+            break;
+          } else {
+            await sleep(uploadResult.timeoutMs + 500);
+            uploadResult = await uploadGuildSticker(guild, sticker);
+          }
+        }
+      }
+
+      if (uploadResult.status === "limit_reached") {
+        currentCount = maxStickers;
+        stats.stickersSkipped++;
+        logger.write("SKIP", `Discord sticker slot limit reached, skipped: ${sticker.name}`);
+        bar.tick(sticker.name);
+        continue;
+      }
+
+      if (uploadResult.status === "skipped") {
+        stats.stickersSkipped++;
+        logger.write("SKIP", `Skipped sticker ${sticker.name}: ${uploadResult.reason}`);
+        bar.tick(sticker.name);
+        continue;
+      }
+
+      if (uploadResult.status === "rate_limited") {
+        stats.rateLimitedPhases = Array.from(
+          new Set([...(stats.rateLimitedPhases ?? []), "stickers"])
+        );
+        stats.rateLimitUntil = Math.max(
+          stats.rateLimitUntil ?? 0,
+          Date.now() + uploadResult.timeoutMs
+        );
+        break;
       }
 
       currentCount++;

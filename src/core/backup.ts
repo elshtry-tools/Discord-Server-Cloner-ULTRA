@@ -100,7 +100,7 @@ export async function createBackup(
   const backupId = options.backupID || SnowflakeUtil.generate(Date.now());
 
   const backupData: BackupData = {
-    version: "5.4.0",
+    version: "5.4.1",
     name: guild.name,
     verificationLevel: guild.verificationLevel,
     explicitContentFilter: guild.explicitContentFilter,

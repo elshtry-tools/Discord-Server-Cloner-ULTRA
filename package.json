@@ -1,6 +1,6 @@
 {
   "name": "discord-server-cloner-ultra",
-  "version": "5.4.0",
+  "version": "5.4.1",
   "description": "Ultra Discord Server Cloner, Smart Sync & Offline JSON Backup Suite with Live Progress & Rate-Limit Protection",
   "main": "src/index.ts",
   "scripts": {
